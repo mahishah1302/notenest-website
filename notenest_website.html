@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NoteNest — Student Notes</title>
+<style>
+:root{--bg:#f5f7fb;--panel:#fff;--ink:#172033;--muted:#718096;--accent:#6558d3;--line:#e7eaf2;--soft:#efedff}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#fff;border-bottom:1px solid var(--line);padding:17px 5%;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:2}
+.brand{font-size:22px;font-weight:800;color:var(--accent)}.brand span{color:var(--ink)}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer}.primary{background:var(--accent);color:#fff}.secondary{background:var(--soft);color:var(--accent)}.danger{background:#fff0f0;color:#c33}
+main{max-width:1100px;margin:30px auto;padding:0 20px}.intro{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:22px}.intro h1{margin:0 0 6px;font-size:30px}.muted{color:var(--muted)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}.toolbar input,.toolbar select,.field input,.field textarea,.field select{border:1px solid var(--line);background:#fff;border-radius:10px;padding:12px;font:inherit;min-width:0}.toolbar input{flex:1;min-width:190px}
+.layout{display:grid;grid-template-columns:220px 1fr;gap:20px}.side,.content{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.side h3{margin:0 0 14px}.filter{display:block;width:100%;text-align:left;background:transparent;color:var(--muted);margin:4px 0}.filter.active{background:var(--soft);color:var(--accent)}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}.note{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fff;display:flex;flex-direction:column;min-height:175px}.note h3{margin:10px 0 7px;font-size:17px}.note p{color:var(--muted);font-size:14px;line-height:1.5;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}.tag{font-size:11px;background:var(--soft);color:var(--accent);padding:5px 8px;border-radius:20px;align-self:flex-start}.note-foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:12px}.actions{display:flex;gap:6px}.actions button{padding:7px 9px;font-size:12px}.empty{text-align:center;padding:55px 15px;color:var(--muted);grid-column:1/-1}
+.modal{display:none;position:fixed;inset:0;background:#11182788;z-index:5;align-items:center;justify-content:center;padding:18px}.modal.open{display:flex}.dialog{background:#fff;border-radius:18px;padding:22px;width:min(560px,100%);max-height:90vh;overflow:auto}.dialog-head{display:flex;justify-content:space-between;align-items:center}.dialog h2{margin:0}.field{display:flex;flex-direction:column;gap:7px;margin:15px 0}.field textarea{min-height:180px;resize:vertical}.dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
+@media(max-width:650px){.layout{grid-template-columns:1fr}.side{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.side h3{width:100%}.filter{width:auto}.intro h1{font-size:25px}}
+</style>
+</head>
+<body>
+<header><div class="brand">✦ Note<span>Nest</span></div><button class="primary" id="newBtn">＋ New Note</button></header>
+<main>
+<section class="intro"><div><h1>Your study space</h1><div class="muted">Keep your class notes organised in one simple place.</div></div><div class="muted" id="count">0 notes</div></section>
+<div class="toolbar"><input id="search" placeholder="Search your notes..."><select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select></div>
+<div class="layout">
+<aside class="side"><h3>Subjects</h3><button class="filter active" data-filter="All">All notes</button><button class="filter" data-filter="DBMS">DBMS</button><button class="filter" data-filter="Networking">Networking</button><button class="filter" data-filter="Programming">Programming</button><button class="filter" data-filter="BOS">BOS</button><button class="filter" data-filter="Other">Other</button></aside>
+<section class="content"><div class="notes" id="notes"></div></section>
+</div>
+</main>
+<footer>Your notes are saved in this browser on this device.</footer>
+<div class="modal" id="modal"><div class="dialog">
+<div class="dialog-head"><h2 id="formTitle">Create a note</h2><button class="secondary" id="closeBtn">✕</button></div>
+<form id="noteForm"><input type="hidden" id="noteId">
+<div class="field"><label for="title">Note title</label><input id="title" required maxlength="90" placeholder="e.g. Introduction to DBMS"></div>
+<div class="field"><label for="subject">Subject</label><select id="subject"><option>DBMS</option><option>Networking</option><option>Programming</option><option>BOS</option><option>Other</option></select></div>
+<div class="field"><label for="body">Your notes</label><textarea id="body" required placeholder="Write your notes here..."></textarea></div>
+<div class="dialog-actions"><button type="button" class="secondary" id="cancelBtn">Cancel</button><button class="primary" type="submit">Save note</button></div>
+</form></div></div>
+<script>
+const KEY='notenest_notes_v1';
+let notes=JSON.parse(localStorage.getItem(KEY)||'[]'), filter='All';
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(KEY,JSON.stringify(notes));render()}
+function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ let q=$('search').value.toLowerCase(), sort=$('sort').value;
+ let list=notes.filter(n=>(filter==='All'||n.subject===filter)&&(n.title+' '+n.body+' '+n.subject).toLowerCase().includes(q));
+ list.sort((a,b)=>sort==='az'?a.title.localeCompare(b.title):sort==='old'?a.created-b.created:b.created-a.created);
+ $('count').textContent=notes.length+' '+(notes.length===1?'note':'notes');
+ $('notes').innerHTML=list.length?list.map(n=>`<article class="note"><span class="tag">${safe(n.subject)}</span><h3>${safe(n.title)}</h3><p>${safe(n.body)}</p><div class="note-foot"><small class="muted">${new Date(n.created).toLocaleDateString()}</small><div class="actions"><button class="secondary" onclick="editNote('${n.id}')">Edit</button><button class="danger" onclick="deleteNote('${n.id}')">Delete</button></div></div></article>`).join(''):'<div class="empty"><div style="font-size:35px">📝</div><h3>No notes found</h3><p>Create a note or try another search.</p></div>';
+ document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));
+}
+function openModal(n){$('modal').classList.add('open');$('formTitle').textContent=n?'Edit note':'Create a note';$('noteId').value=n?.id||'';$('title').value=n?.title||'';$('subject').value=n?.subject||'DBMS';$('body').value=n?.body||'';$('title').focus()}
+function closeModal(){$('modal').classList.remove('open')}
+$('newBtn').onclick=()=>openModal();$('closeBtn').onclick=closeModal;$('cancelBtn').onclick=closeModal;
+$('search').oninput=render;$('sort').onchange=render;
+document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});
+$('noteForm').onsubmit=e=>{e.preventDefault();let id=$('noteId').value;let old=notes.find(n=>n.id===id);let item={id:id||String(Date.now()),title:$('title').value.trim(),subject:$('subject').value,body:$('body').value.trim(),created:old?.created||Date.now()};if(old)notes=notes.map(n=>n.id===id?item:n);else notes.unshift(item);save();closeModal()};
+window.editNote=id=>openModal(notes.find(n=>n.id===id));
+window.deleteNote=id=>{if(confirm('Delete this note?')){notes=notes.filter(n=>n.id!==id);save()}};
+render();
+</script>
+</body></html>
